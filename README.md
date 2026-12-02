@@ -329,6 +329,10 @@ them on every computer.
 - The **right panel** (Ctrl+Shift+B) shows the open note's outline, its tags,
   and its **backlinks**: every note that links to it, with the line it's on.
   The sidebar's **Tags** tab lists every tag with its count.
+- **More room to write:** hide the sidebar or the right panel with the button at
+  its top corner, and bring it back with the button that takes its place in the
+  writing area. Ctrl+Shift+\ hides both at once, and again brings back whichever
+  were showing.
 - The note index notices edits made in other apps when you switch back.
 
 ## Note templates
@@ -744,6 +748,7 @@ Press **F1** in the app for the full list.
 | Ctrl+Alt+S | Sync now |
 | Ctrl+\ | Show or hide the sidebar |
 | Ctrl+Shift+B | Show or hide outline, tags and backlinks |
+| Ctrl+Shift+\ | Hide both side panels, or bring them back |
 | Ctrl+Shift+O | Open any file |
 | Ctrl+Shift+N | New window |
 | Ctrl+B / Ctrl+I / Ctrl+K | Bold / italic / link |

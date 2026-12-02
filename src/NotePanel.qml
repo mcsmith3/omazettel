@@ -42,6 +42,7 @@ Rectangle {
     signal openRequested(url fileUrl)
     signal tagRequested(string tag)
     signal headingRequested(int position)
+    signal collapseRequested()
 
     function scaled(pixels) { return Math.max(1, Math.round(pixels * textScale)); }
 
@@ -52,6 +53,21 @@ Rectangle {
         width: 1
         height: parent.height
         color: root.hairlineColor
+    }
+
+    // Level with the Outline heading; hides the panel.
+    IconButton {
+        objectName: "hidePanelButton"
+        anchors.right: parent.right
+        anchors.rightMargin: root.scaled(12)
+        y: root.scaled(12)
+        z: 2
+        iconName: "panel"
+        iconColor: root.mutedColor
+        hoverColor: root.textColor
+        textScale: root.textScale
+        tooltip: backend.keys("Hide outline, tags and backlinks (Ctrl+Shift+B)")
+        onClicked: root.collapseRequested()
     }
 
     Flickable {

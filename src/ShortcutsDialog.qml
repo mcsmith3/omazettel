@@ -32,6 +32,7 @@ Dialog {
         { key: "Ctrl+,", desc: "Settings" },
         { key: "Ctrl+\\", desc: "Show or Hide Sidebar" },
         { key: "Ctrl+Shift+B", desc: "Show or Hide Backlinks & Tags" },
+        { key: "Ctrl+Shift+\\", desc: "Show or Hide Both Side Panels" },
         { key: "Ctrl+Click / Ctrl+Enter", desc: "Follow Link" },
         { key: "Alt+Left / Alt+Right", desc: "Back / Forward" },
         { key: "Ctrl+P", desc: "Print" },

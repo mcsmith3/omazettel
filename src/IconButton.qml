@@ -84,6 +84,9 @@ Item {
             } else if (name === "sidebar") {
                 ctx.rect(2.5, 3, 11, 10);
                 ctx.moveTo(6.5, 3); ctx.lineTo(6.5, 13);
+            } else if (name === "panel") {
+                ctx.rect(2.5, 3, 11, 10);
+                ctx.moveTo(9.5, 3); ctx.lineTo(9.5, 13);
             } else if (name === "folder") {
                 ctx.moveTo(1.5, 13); ctx.lineTo(1.5, 3.5); ctx.lineTo(5.5, 3.5);
                 ctx.lineTo(7.5, 5.5); ctx.lineTo(14.5, 5.5); ctx.lineTo(14.5, 13);
