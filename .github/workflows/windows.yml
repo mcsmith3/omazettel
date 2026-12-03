@@ -3,7 +3,8 @@ name: Windows
 # Builds OmaZettel for Windows with Qt and Poppler from MSYS2 (UCRT64), the
 # way bin/build does there, runs both test suites, then packages a folder that
 # runs without MSYS2 and checks it starts. The zip is kept as an artifact to
-# try on a Windows computer. Nothing is published.
+# try on a Windows computer. Release (release.yml) runs this for a tag and
+# publishes the zip with the other release files.
 
 on:
   pull_request:
@@ -11,6 +12,7 @@ on:
   push:
     branches: [master]
   workflow_dispatch:
+  workflow_call:
 
 jobs:
   build:
@@ -110,3 +112,9 @@ jobs:
             dist/
             !dist/*.zip
           if-no-files-found: warn
+      # The zip on its own, for release.yml to publish.
+      - uses: actions/upload-artifact@v7
+        with:
+          name: release-windows
+          path: dist/*.zip
+          if-no-files-found: error

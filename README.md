@@ -14,7 +14,7 @@ OmaZettel is an independent fork of [Omawrite](https://github.com/omacom/omawrit
 by David Heinemeier Hansson, extended into a notes system. It is not made or
 endorsed by Omacom or the Omarchy project.
 
-> **Status: 0.13.1, early.** Everything below works and is covered by tests, but
+> **Status: 0.14.0, early.** Everything below works and is covered by tests, but
 > OmaZettel is young: expect rough edges, and keep your notes folder in git or
 > another backup. Bug reports and ideas are welcome in the issues.
 
@@ -198,8 +198,11 @@ Omarchy (otherwise it uses Menlo).
 
 ### Windows (early)
 
-OmaZettel builds on Windows with Qt and Poppler from [MSYS2](https://www.msys2.org).
-It's new there, so tell us what doesn't work. Install MSYS2 and
+OmaZettel is new on Windows, so tell us what doesn't work. Download
+`OmaZettel-<version>-windows-x64.zip` from the
+[latest release](https://github.com/mcsmith3/omazettel/releases/latest) and
+unzip it, or build it yourself with Qt and Poppler from
+[MSYS2](https://www.msys2.org): install MSYS2 and
 [Git for Windows](https://git-scm.com/download/win), then in the
 **MSYS2 UCRT64** shell:
 
