@@ -5,6 +5,7 @@ name: Release
 #   - omazettel-X.Y.Z-<arch>-linux.tar.gz   for OmaStore
 #   - omazettel-X.Y.Z-1-<arch>.pkg.tar.zst  the pacman package
 #   - omazettel-<arch>.pkg.tar.zst          the same, for install.sh
+#   - OmaZettel-X.Y.Z-windows-x64.zip       for Windows (windows.yml)
 #   - checksums.txt and SHA256SUMS          checksums of all of them
 #   - a build provenance attestation        shown as verified in OmaStore
 # The notes come from docs/releases/X.Y.Z.md when it exists.
@@ -50,9 +51,14 @@ jobs:
           path: dist/*
           if-no-files-found: error
 
+  # Pull requests get Windows from windows.yml on its own.
+  windows:
+    if: startsWith(github.ref, 'refs/tags/omazettel-v')
+    uses: ./.github/workflows/windows.yml
+
   publish:
     if: startsWith(github.ref, 'refs/tags/omazettel-v')
-    needs: build
+    needs: [build, windows]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -72,7 +78,7 @@ jobs:
         run: |
           cd dist
           sha256sum ./*.tar.gz > checksums.txt
-          sha256sum -- *.tar.gz *.pkg.tar.zst > SHA256SUMS
+          sha256sum -- *.tar.gz *.pkg.tar.zst *.zip > SHA256SUMS
           cat SHA256SUMS
           version="${TAG#omazettel-v}"
           echo "name=OmaZettel $version" >> "$GITHUB_OUTPUT"
@@ -88,6 +94,7 @@ jobs:
           subject-path: |
             dist/*.tar.gz
             dist/*.pkg.tar.zst
+            dist/*.zip
       - uses: softprops/action-gh-release@v3
         with:
           name: ${{ steps.notes.outputs.name }}
@@ -98,5 +105,6 @@ jobs:
           files: |
             dist/*.tar.gz
             dist/*.pkg.tar.zst
+            dist/*.zip
             dist/checksums.txt
             dist/SHA256SUMS
