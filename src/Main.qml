@@ -203,6 +203,27 @@ ApplicationWindow {
             showPosition(position, length);
     }
 
+    // ── Side panels ─────────────────────────────────────────────────────────
+
+    // Which side panels were showing before both were hidden, so the same
+    // shortcut brings back just those.
+    property var panelsBeforeHiding: null
+
+    // Hide the sidebar and the note panel together, for the widest writing
+    // area; again brings back whichever were showing.
+    function toggleSidePanels() {
+        if (sidebarShown || panelShown) {
+            panelsBeforeHiding = { sidebar: sidebarShown, panel: panelShown };
+            vault.sidebarVisible = false;
+            vault.panelVisible = false;
+        } else {
+            var shown = panelsBeforeHiding || { sidebar: true, panel: true };
+            vault.sidebarVisible = shown.sidebar;
+            vault.panelVisible = shown.panel;
+            panelsBeforeHiding = null;
+        }
+    }
+
     // ── Dashboard ───────────────────────────────────────────────────────────
 
     function toggleDashboard() {
@@ -583,6 +604,7 @@ ApplicationWindow {
             { id: "trash", name: "Move note to trash", title: "", when: hasNote && noteIndex.covers(currentPath()) },
             { id: "sidebar", name: "Show or hide sidebar", title: backend.keys("Ctrl+\\"), when: true },
             { id: "panel", name: "Show or hide backlinks, tags and outline", title: backend.keys("Ctrl+Shift+B"), when: hasFolder },
+            { id: "sidePanels", name: sidebarShown || panelShown ? "Hide both side panels" : "Show side panels", title: backend.keys("Ctrl+Shift+\\"), when: true },
             { id: "palette", name: backend.omaPalette ? "Use Omarchy theme colors" : "Use Oma color palette", title: "", when: true },
             { id: "settings", name: "Settings", title: backend.keys("Ctrl+,"), when: true },
             { id: "chooseFolder", name: hasFolder ? "Change notes folder" : "Choose notes folder", title: "", when: true },
@@ -626,6 +648,7 @@ ApplicationWindow {
         case "trash": trashItem(currentPath()); break;
         case "sidebar": vault.sidebarVisible = !vault.sidebarVisible; break;
         case "panel": vault.panelVisible = !vault.panelVisible; break;
+        case "sidePanels": toggleSidePanels(); break;
         case "palette": backend.omaPalette = !backend.omaPalette; break;
         case "settings": settingsDialog.open(); break;
         case "chooseFolder": chooseFolder(); break;
@@ -954,6 +977,12 @@ ApplicationWindow {
         onActivated: vault.panelVisible = !vault.panelVisible
     }
 
+    // Shift+\ types | on most layouts, so take both spellings.
+    Shortcut {
+        sequences: ["Ctrl+Shift+\\", "Ctrl+|"]
+        onActivated: win.toggleSidePanels()
+    }
+
     Shortcut {
         sequence: "Alt+Left"
         onActivated: win.goBack()
@@ -1192,6 +1221,7 @@ ApplicationWindow {
         onAuthorRequested: nameDialog.askForName("Author name", noteTemplates.author, "Save",
                                                  function(name) { noteTemplates.author = name; })
         onChooseFolderRequested: win.chooseFolder()
+        onCollapseRequested: vault.sidebarVisible = false
     }
 
     NotePanel {
@@ -1218,6 +1248,39 @@ ApplicationWindow {
         headings: win.outlineHeadings
         cursorPosition: editor.cursorPosition
         onHeadingRequested: function(position) { win.showPosition(position, 0); }
+        onCollapseRequested: vault.panelVisible = false
+    }
+
+    // With a side panel hidden, a small button in that top corner of the
+    // writing area brings it back.
+    IconButton {
+        objectName: "showSidebarButton"
+        visible: !win.sidebarShown && !win.searchOpen
+        x: win.scaledSize(14)
+        y: Math.round((win.footerHeight - height) / 2)
+        z: 4
+        opacity: 0.7
+        iconName: "sidebar"
+        iconColor: win.mutedColor
+        hoverColor: win.textColor
+        textScale: win.textScale
+        tooltip: backend.keys("Show sidebar (Ctrl+\\)")
+        onClicked: vault.sidebarVisible = true
+    }
+
+    IconButton {
+        objectName: "showPanelButton"
+        visible: vault.isOpen && !win.panelShown && !win.searchOpen
+        x: win.width - width - win.scaledSize(14)
+        y: Math.round((win.footerHeight - height) / 2)
+        z: 4
+        opacity: 0.7
+        iconName: "panel"
+        iconColor: win.mutedColor
+        hoverColor: win.textColor
+        textScale: win.textScale
+        tooltip: backend.keys("Show outline, tags and backlinks (Ctrl+Shift+B)")
+        onClicked: vault.panelVisible = true
     }
 
     PdfView {

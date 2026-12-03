@@ -831,6 +831,46 @@ private slots:
         QCOMPARE(window->property("panelWidth").toInt(), 0);
     }
 
+    void collapsesAndRestoresSidePanels() {
+        QTemporaryDir dir;
+        writeFile(dir.filePath(QStringLiteral("A.md")), "# A\n");
+        Backend backend;
+        Vault vault;
+        QVERIFY(vault.openFolder(dir.path()));
+        vault.setSidebarVisible(true);
+        vault.setPanelVisible(true);
+        QQmlEngine engine;
+        QScopedPointer<QObject> window(loadMain(engine, backend, vault));
+        const int bothShown = window->property("contentWidth").toInt();
+        auto button = [&](const char *name) {
+            return window->findChild<QQuickItem *>(QLatin1String(name));
+        };
+        QVERIFY(button("hideSidebarButton") && button("hidePanelButton"));
+        QVERIFY(!button("showSidebarButton")->isVisible());
+        QVERIFY(!button("showPanelButton")->isVisible());
+
+        // Each panel's own button hides it, and a corner button brings it back.
+        QMetaObject::invokeMethod(button("hideSidebarButton"), "clicked");
+        QVERIFY(!vault.sidebarVisible());
+        QVERIFY(button("showSidebarButton")->isVisible());
+        QMetaObject::invokeMethod(button("hidePanelButton"), "clicked");
+        QVERIFY(!vault.panelVisible());
+        QVERIFY(button("showPanelButton")->isVisible());
+        QCOMPARE(window->property("contentWidth").toInt(), window->property("width").toInt());
+        QVERIFY(window->property("contentWidth").toInt() > bothShown);
+        QMetaObject::invokeMethod(button("showSidebarButton"), "clicked");
+        QMetaObject::invokeMethod(button("showPanelButton"), "clicked");
+        QVERIFY(vault.sidebarVisible() && vault.panelVisible());
+
+        // Hiding both at once remembers which were showing.
+        vault.setPanelVisible(false);
+        QMetaObject::invokeMethod(window.get(), "toggleSidePanels");
+        QVERIFY(!vault.sidebarVisible() && !vault.panelVisible());
+        QMetaObject::invokeMethod(window.get(), "toggleSidePanels");
+        QVERIFY(vault.sidebarVisible());
+        QVERIFY(!vault.panelVisible());
+    }
+
 
     // ── Note templates ──────────────────────────────────────────────────────
 

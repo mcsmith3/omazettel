@@ -72,6 +72,7 @@ Rectangle {
     }
 
     signal searchResultRequested(string path, int position, int length)
+    signal collapseRequested()
 
     onCurrentPathChanged: selectedPath = currentPath
 
@@ -184,6 +185,16 @@ Rectangle {
             textScale: root.textScale
             tooltip: "Notes folder"
             onClicked: folderMenu.popup(moreButton, 0, moreButton.height + root.scaled(8))
+        }
+
+        IconButton {
+            objectName: "hideSidebarButton"
+            iconName: "sidebar"
+            iconColor: root.mutedColor
+            hoverColor: root.textColor
+            textScale: root.textScale
+            tooltip: backend.keys("Hide sidebar (Ctrl+\\)")
+            onClicked: root.collapseRequested()
         }
     }
 
