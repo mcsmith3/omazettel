@@ -279,6 +279,8 @@ xdg-mime default omazettel.desktop text/markdown text/x-markdown
   `omarchy display text size`, and Ctrl+= / Ctrl+- / Ctrl+scroll change it on
   top of that.
 
+![Preview: the note rendered, with working links, tags and task boxes (Tokyo Night theme)](docs/screenshots/preview.png)
+
 ## Folder layout
 
 The first time you open an empty notes folder, OmaZettel asks how to start
@@ -376,6 +378,8 @@ them on every computer.
   writing area. Ctrl+Shift+\ hides both at once, and again brings back whichever
   were showing.
 - The note index notices edits made in other apps when you switch back.
+
+![Both side panels hidden with Ctrl+Shift+\\, leaving the whole window for writing](docs/screenshots/side-panels-hidden.png)
 
 ## Note templates
 
