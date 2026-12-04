@@ -189,10 +189,20 @@ Dialog {
                       + "Version history leaves it alone: turning it on starts one just for this notes folder."
             }
             Small {
+                objectName: "cloudFolderNote"
+                readonly property string cloud: vault.cloudFolderName(vault.rootPath)
+                visible: sync.gitAvailable && cloud.length > 0
+                text: "These notes are in a " + cloud + " folder. " + cloud + " and git both sync the same files "
+                      + "and get in each other's way, which can damage the history and slows OmaZettel down. "
+                      + "With version history on, keep your notes in a folder outside " + cloud
+                      + ", such as a Notes folder in your user folder."
+            }
+            Small {
                 visible: sync.gitAvailable && (!sync.isRepo || sync.remoteUrl.length === 0)
                 text: "Already syncing these notes from another computer? Don't start a second history here: "
-                      + "clone that repository instead (git clone https://github.com/you/notes.git ~/Notes) "
-                      + "and choose that folder in OmaZettel."
+                      + "choose a new, empty folder and pick “My notes are on GitHub”, which copies them in. "
+                      + "If this folder holds only OmaZettel's starter files, connecting the remote and syncing "
+                      + "takes the remote's notes instead."
             }
             Action {
                 objectName: "enableHistory"

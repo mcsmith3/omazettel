@@ -108,6 +108,10 @@ public:
     // Starts version history in the notes folder, with a first version.
     Q_INVOKABLE bool enable();
     Q_INVOKABLE bool setRemote(const QString &url);
+    // Copies the notes already in a repository (on GitHub or elsewhere) into
+    // this empty notes folder and connects it, in the background, instead of
+    // starting a separate history here. Emits synced().
+    Q_INVOKABLE bool cloneInto(const QString &url);
     // Makes a GitHub repository with gh, connects it and pushes (in the
     // background). Emits synced().
     Q_INVOKABLE bool createGitHubRepo(const QString &name, bool isPrivate);
@@ -171,7 +175,12 @@ public:
     static QString hostOf(const QString &url);
     static QString hostKindOf(const QString &url);
     // Blocking versions, for worker threads and the command line.
+    static Result cloneBlocking(const QString &root, const QString &url);
     static Result testRemoteBlocking(const QString &repoRoot, const QString &branch);
+    // Whether the current version holds nothing but what OmaZettel writes
+    // into a new notes folder (rules files, note templates, maps, settings
+    // and .keep files, unchanged), so it can give way to a remote's notes.
+    static bool onlyStarterNotes(const QString &repoRoot);
     static Result useNoReplyBlocking(const QString &repoRoot, const QString &branch, bool hasRemote,
                                      const QString &fallbackAuthor);
     static Result createRemoteBlocking(const QString &repoRoot, const QString &branch, const QString &provider,

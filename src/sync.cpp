@@ -4,6 +4,8 @@
 #include <QJsonObject>
 #include <QJsonDocument>
 
+#include "layout.h"
+#include "moc.h"
 #include "notetemplates.h"
 #include "textdiff.h"
 #include "vault.h"
@@ -13,6 +15,7 @@
 #include <QDirIterator>
 #include <QFile>
 #include <QFileInfo>
+#include <QMultiHash>
 #include <QProcess>
 #include <QRegularExpression>
 #include <QSaveFile>
@@ -394,6 +397,137 @@ bool Sync::setRemote(const QString &url) {
     return ok;
 }
 
+bool Sync::cloneInto(const QString &url) {
+    m_error.clear();
+    const QString trimmed = url.trimmed();
+    if (busy() || m_root.isEmpty())
+        return false;
+    if (!m_repoRoot.isEmpty()) {
+        m_error = QStringLiteral("This notes folder already has a history. Choose an empty folder to copy your notes into.");
+        return false;
+    }
+    if (trimmed.isEmpty()) {
+        m_error = QStringLiteral("Enter the address of the repository that holds your notes.");
+        return false;
+    }
+    m_error = checkRemoteAddress(trimmed);
+    if (!m_error.isEmpty())
+        return false;
+    if (!Layout::isEmpty(m_root)) {
+        m_error = QStringLiteral("This folder already has notes in it. Choose an empty folder to copy your notes into.");
+        return false;
+    }
+    const QString root = m_root;
+    startWorker([root, trimmed]() { return cloneBlocking(root, trimmed); });
+    return true;
+}
+
+Sync::Result Sync::cloneBlocking(const QString &root, const QString &url) {
+    Result result;
+    result.kind = QStringLiteral("other");
+    QString out;
+    QString err;
+    int code = 0;
+    // Whatever goes wrong, the folder is left as it was: empty, no history.
+    const auto undo = [&root]() { QDir(QDir(root).filePath(QStringLiteral(".git"))).removeRecursively(); };
+
+    if (!runGit(root, {QStringLiteral("init"), QStringLiteral("-b"), QStringLiteral("main")}, nullptr, &err, 15000)) {
+        result.message = QStringLiteral("Could not start a history here: %1").arg(lastLine(err));
+        result.details = err;
+        return result;
+    }
+    runGit(root, {QStringLiteral("remote"), QStringLiteral("add"), QStringLiteral("origin"), url}, nullptr, nullptr, 5000);
+    if (!runGit(root, {QStringLiteral("fetch"), QStringLiteral("origin")}, nullptr, &err, 600000, &code)) {
+        const Explained why = explain(err, url, QStringLiteral("fetch"), code);
+        undo();
+        result.message = why.message;
+        result.kind = why.kind;
+        result.details = err;
+        log(root, QStringLiteral("copy notes"), result);
+        return result;
+    }
+
+    // The remote's main branch: the one its HEAD names, else its only one.
+    runGit(root, {QStringLiteral("remote"), QStringLiteral("set-head"), QStringLiteral("origin"), QStringLiteral("--auto")},
+           nullptr, nullptr, 60000);
+    runGit(root, {QStringLiteral("symbolic-ref"), QStringLiteral("--short"), QStringLiteral("refs/remotes/origin/HEAD")},
+           &out, nullptr, 5000);
+    QString branch = out.trimmed().section(QLatin1Char('/'), 1);
+    if (branch.isEmpty()) {
+        out.clear();
+        runGit(root, {QStringLiteral("branch"), QStringLiteral("-r"), QStringLiteral("--format=%(refname:short)")},
+               &out, nullptr, 5000);
+        const QStringList branches = out.split(QLatin1Char('\n'), Qt::SkipEmptyParts);
+        if (!branches.isEmpty())
+            branch = branches.first().trimmed().section(QLatin1Char('/'), 1);
+    }
+    if (branch.isEmpty()) {
+        undo();
+        result.message = QStringLiteral("That repository is empty, so there are no notes to copy. Start this folder as usual, then connect it in Sync & history.");
+        return result;
+    }
+
+    runGit(root, {QStringLiteral("symbolic-ref"), QStringLiteral("HEAD"), QStringLiteral("refs/heads/") + branch},
+           nullptr, nullptr, 5000);
+    if (!runGit(root, {QStringLiteral("reset"), QStringLiteral("--hard"), QStringLiteral("origin/") + branch},
+                nullptr, &err, 600000)) {
+        undo();
+        result.message = QStringLiteral("Could not copy the notes: %1").arg(lastLine(err));
+        result.details = err;
+        log(root, QStringLiteral("copy notes"), result);
+        return result;
+    }
+    runGit(root, {QStringLiteral("branch"), QStringLiteral("--set-upstream-to=origin/") + branch}, nullptr, nullptr, 5000);
+
+    out.clear();
+    runGit(root, {QStringLiteral("ls-files")}, &out, nullptr, 30000);
+    result.updated = absolutePaths(root, out);
+    result.ok = true;
+    result.kind.clear();
+    const QString host = hostOf(url);
+    result.message = QStringLiteral("Copied %1 %2 from %3. This folder now syncs with it.")
+        .arg(result.updated.size())
+        .arg(result.updated.size() == 1 ? QStringLiteral("file") : QStringLiteral("files"),
+             host.isEmpty() ? QStringLiteral("the repository") : host);
+    log(root, QStringLiteral("copy notes"), result);
+    return result;
+}
+
+bool Sync::onlyStarterNotes(const QString &repoRoot) {
+    QString names;
+    if (!runGit(repoRoot, {QStringLiteral("ls-tree"), QStringLiteral("-r"), QStringLiteral("--name-only"), QStringLiteral("HEAD")},
+                &names, nullptr, 10000))
+        return false;
+    // What a new folder starts with, for either layout.
+    QMultiHash<QString, QString> starters;
+    starters.insert(QString::fromLatin1(Layout::rulesFile), Layout::starterRules());
+    starters.insert(QString::fromLatin1(Layout::howIWorkFile), Layout::starterHowIWork());
+    for (const QString &root : {repoRoot, QString()}) {
+        for (const auto &[name, text] : NoteTemplates::starterTemplates(root))
+            starters.insert(QStringLiteral(".omazettel/note-templates/") + name + QStringLiteral(".md"), text);
+    }
+    const auto normalized = [](QString text) { return text.replace(QLatin1String("\r\n"), QLatin1String("\n")).trimmed(); };
+    for (const QString &line : names.split(QLatin1Char('\n'), Qt::SkipEmptyParts)) {
+        const QString name = line.trimmed();
+        if (QFileInfo(name).fileName() == QLatin1String(".keep") || Moc::isMap(name))
+            continue;
+        if (name.startsWith(QLatin1String(".omazettel/")) && !name.startsWith(QLatin1String(".omazettel/note-templates/")))
+            continue;
+        const QStringList wanted = starters.values(name);
+        if (wanted.isEmpty())
+            return false;
+        QString text;
+        if (!runGit(repoRoot, {QStringLiteral("show"), QStringLiteral("HEAD:") + name}, &text, nullptr, 10000))
+            return false;
+        bool same = false;
+        for (const QString &starter : wanted)
+            same = same || normalized(starter) == normalized(text);
+        if (!same)
+            return false;
+    }
+    return true;
+}
+
 void Sync::startWorker(std::function<Result()> work) {
     m_watcher.setFuture(QtConcurrent::run(std::move(work)));
     emit busyChanged();
@@ -528,6 +662,33 @@ Sync::Result Sync::runSync(const QString &repoRoot, const QString &branch, bool 
                     ? QStringLiteral("A note changed here and elsewhere. Choose which version to keep.")
                     : QStringLiteral("%1 notes changed here and elsewhere. Choose which versions to keep.")
                           .arg(result.conflicts.size());
+            } else if ((err + out).contains(QLatin1String("unrelated histories"))) {
+                // A folder started on its own here, while the remote already
+                // had notes. Starter files only: take the remote's notes,
+                // keeping this side's on a branch. Real notes: change nothing.
+                const QString host = hostOf(remoteUrl).isEmpty() ? QStringLiteral("the remote") : hostOf(remoteUrl);
+                const QString backup = QStringLiteral("omazettel-starter-")
+                    + QDateTime::currentDateTime().toString(QStringLiteral("yyyyMMdd-HHmmss"));
+                if (onlyStarterNotes(repoRoot)
+                        && runGit(repoRoot, {QStringLiteral("branch"), backup}, nullptr, &err, 10000)
+                        && runGit(repoRoot, {QStringLiteral("reset"), QStringLiteral("--hard"), remoteBranch}, nullptr, &err, 600000)) {
+                    runGit(repoRoot, {QStringLiteral("branch"), QStringLiteral("--set-upstream-to=") + remoteBranch},
+                           nullptr, nullptr, 5000);
+                    QString changedNames;
+                    runGit(repoRoot, {QStringLiteral("diff"), QStringLiteral("--name-only"), before.trimmed(), QStringLiteral("HEAD")},
+                           &changedNames, nullptr, 30000);
+                    result.updated = absolutePaths(repoRoot, changedNames);
+                    result.ok = true;
+                    result.message = QStringLiteral("Took the notes already on %1. This folder only had OmaZettel's starter "
+                                                    "files; they are kept on the branch %2.").arg(host, backup);
+                    log(repoRoot, QStringLiteral("sync"), result);
+                    return result;
+                }
+                result.message = QStringLiteral("This folder and %1 hold separate note histories, so they can't be "
+                                                "merged. Nothing was changed. To use the notes on %1 on this computer, "
+                                                "open a new, empty folder and choose “My notes are on GitHub”.").arg(host);
+                result.details = (err + QLatin1Char('\n') + out).trimmed();
+                result.kind = QStringLiteral("unrelated");
             } else {
                 result.message = QStringLiteral("Could not merge: %1").arg(lastLine(err + QLatin1Char('\n') + out));
                 result.details = (err + QLatin1Char('\n') + out).trimmed();
