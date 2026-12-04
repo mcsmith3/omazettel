@@ -1,7 +1,12 @@
 #include "zettel.h"
 
+#include "taskdates.h"
+
 #include <QRegularExpression>
 #include <QSet>
+#include <QUrl>
+
+#include <algorithm>
 
 namespace Zettel {
 
@@ -230,6 +235,112 @@ ParsedNote parse(const QString &text) {
             addTag(tag.tag);
     }
     return note;
+}
+
+namespace {
+
+// Brackets and backslashes in a link's shown text would end it early.
+QString linkText(QString text) {
+    text.replace(QLatin1Char('\\'), QLatin1String("\\\\"));
+    text.replace(QLatin1Char('['), QLatin1String("\\["));
+    text.replace(QLatin1Char(']'), QLatin1String("\\]"));
+    return text;
+}
+
+QString encoded(const QString &text) {
+    return QString::fromLatin1(QUrl::toPercentEncoding(text, "/"));
+}
+
+bool isPicture(const QString &target) {
+    static const QRegularExpression pictureRe(QStringLiteral("\\.(png|jpe?g|gif|svg|webp|bmp)$"),
+                                              QRegularExpression::CaseInsensitiveOption);
+    return pictureRe.match(target).hasMatch();
+}
+
+}
+
+QString previewMarkdown(const QString &text) {
+    const QStringList lines = text.split(QLatin1Char('\n'));
+    QStringList shown;
+    int first = 0;
+    if (!lines.isEmpty() && lines.first().trimmed() == QLatin1String("---")) {
+        for (int i = 1; i < lines.size(); ++i) {
+            const QString trimmed = lines.at(i).trimmed();
+            if (trimmed == QLatin1String("---") || trimmed == QLatin1String("...")) {
+                first = i + 1;
+                break;
+            }
+        }
+    }
+    int offset = 0;
+    for (int i = 0; i < first; ++i)
+        offset += int(lines.at(i).size()) + 1;
+
+    QChar fenceMarker;
+    int fence = 0;
+    for (int i = first; i < lines.size(); offset += int(lines.at(i).size()) + 1, ++i) {
+        QString line = lines.at(i);
+        QChar marker;
+        const int length = fenceLength(line, &marker);
+        if (fence > 0) {
+            if (length >= fence && marker == fenceMarker && line.trimmed().size() == length)
+                fence = 0;
+            shown.append(line);
+            continue;
+        }
+        if (length > 0) {
+            fence = length;
+            fenceMarker = marker;
+            shown.append(line);
+            continue;
+        }
+
+        struct Replacement {
+            int start;
+            int length;
+            QString text;
+        };
+        QList<Replacement> replacements;
+        for (const WikiLink &link : wikiLinks(line)) {
+            const bool embed = link.start > 0 && line.at(link.start - 1) == QLatin1Char('!');
+            if (embed && isPicture(link.target)) {
+                replacements.append({link.start - 1, link.length + 1,
+                                     QStringLiteral("![%1](%2)").arg(linkText(link.label), encoded(link.target))});
+                continue;
+            }
+            QString label = link.label;
+            if (label.isEmpty()) {
+                label = link.target.section(QLatin1Char('/'), -1);
+                if (!link.heading.isEmpty())
+                    label += (label.isEmpty() ? QString() : QStringLiteral(" › ")) + link.heading;
+            }
+            QString url = QStringLiteral("omazettel-note:") + encoded(link.target);
+            if (!link.heading.isEmpty())
+                url += QLatin1Char('#') + encoded(link.heading);
+            const int start = embed ? link.start - 1 : link.start;
+            replacements.append({start, link.length + (embed ? 1 : 0),
+                                 QStringLiteral("[%1](%2)").arg(linkText(label), url)});
+        }
+        for (const TagSpan &tag : tags(line)) {
+            replacements.append({tag.start, tag.length,
+                                 QStringLiteral("[#%1](omazettel-tag:%2)").arg(linkText(tag.tag), encoded(tag.tag))});
+        }
+        std::sort(replacements.begin(), replacements.end(),
+                  [](const Replacement &a, const Replacement &b) { return a.start > b.start; });
+        for (const Replacement &replacement : replacements)
+            line.replace(replacement.start, replacement.length, replacement.text);
+
+        // The box comes before any link or tag, so its place is unchanged.
+        const int mark = TaskDates::markPosition(lines.at(i));
+        if (mark > 0) {
+            const bool done = lines.at(i).at(mark) != QLatin1Char(' ');
+            line.replace(mark - 1, 3, QStringLiteral("[%1](omazettel-task:%2)")
+                                          .arg(done ? QStringLiteral("☑") : QStringLiteral("☐"))
+                                          .arg(offset + mark));
+        }
+        shown.append(line);
+    }
+    return shown.join(QLatin1Char('\n'));
 }
 
 QString plainWikiLinks(const QString &text) {

@@ -69,4 +69,11 @@ QString conflictOriginal(const QString &fileName, QString *tool = nullptr);
 // The inline code spans of a line, as [start, end) pairs.
 QList<QPair<int, int>> codeRanges(const QString &line);
 
+// The note as Markdown for the reading view: front matter left out, and,
+// outside code, [[links]], #tags and task boxes made into links the view
+// handles: omazettel-note:<target>[#<heading>], omazettel-tag:<tag> and
+// omazettel-task:<offset of the box's mark in text>, all percent-encoded.
+// ![[picture.png]] shows the picture.
+QString previewMarkdown(const QString &text);
+
 }
