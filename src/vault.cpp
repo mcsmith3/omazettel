@@ -104,6 +104,30 @@ bool Vault::isNewFolder() const {
            && !QFileInfo::exists(QDir(m_rootPath).filePath(QStringLiteral(".omazettel/note-templates")));
 }
 
+bool Vault::hasNumberedLayout() const {
+    return isOpen() && Layout::present(m_rootPath);
+}
+
+QString Vault::cloudFolderOf(const QString &path) {
+    if (path.isEmpty())
+        return {};
+    const QString clean = QDir::cleanPath(QDir::fromNativeSeparators(path));
+    // Windows names its OneDrive folders in these.
+    for (const char *variable : {"OneDrive", "OneDriveConsumer", "OneDriveCommercial"}) {
+        const QString root = QDir::cleanPath(QDir::fromNativeSeparators(qEnvironmentVariable(variable)));
+        if (root.isEmpty() || root == QLatin1String("."))
+            continue;
+        if (clean.compare(root, Qt::CaseInsensitive) == 0
+                || clean.startsWith(root + QLatin1Char('/'), Qt::CaseInsensitive))
+            return QStringLiteral("OneDrive");
+    }
+    // macOS: ~/Library/CloudStorage/OneDrive-Personal and the like.
+    static const QRegularExpression macOneDrive(QStringLiteral("/Library/CloudStorage/OneDrive[^/]*(/|$)"));
+    if (macOneDrive.match(clean).hasMatch())
+        return QStringLiteral("OneDrive");
+    return {};
+}
+
 bool Vault::mapsOfContent() const {
     return Moc::enabled();
 }

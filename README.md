@@ -223,13 +223,9 @@ the command line's half, which terminals find before `omazettel.exe`.
 
 Notes you already sync from another computer: on that computer, run
 `omazettel tidy-names --apply` and sync, since Windows can't store names with
-`: * ? " < > |`. Then, before opening OmaZettel the first time (so it doesn't
-start a separate history), clone them with plain line endings, which
-OmaZettel keeps everywhere, to a folder outside OneDrive:
-
-```sh
-git clone -c core.autocrlf=false https://github.com/you/notes.git %USERPROFILE%\Notes
-```
+`: * ? " < > |`. Then make an empty folder outside OneDrive, such as
+`%USERPROFILE%\Notes`, choose it in OmaZettel, and pick **My notes are on
+GitHub** (see [Sync and history](#sync-and-history)).
 
 OneDrive and git sync on the same folder fight over the files, which can damage
 the history and slows OmaZettel down. For exports, install pandoc
@@ -242,9 +238,10 @@ registry, under `HKEY_CURRENT_USER\Software\omazettel`.
 1. Open **OmaZettel** from the app launcher.
 2. Click **Choose folder…** and pick a folder of Markdown notes, or an empty
    folder to start one. For an empty folder, OmaZettel asks once how to start
-   it: **AI-first** (the [numbered folder layout](#folder-layout)) or
-   **Traditional** (just your notes). OmaZettel reopens the folder, at the note
-   you had open, next time.
+   it: **AI-first** (the [numbered folder layout](#folder-layout)),
+   **Traditional** (just your notes), or **My notes are on GitHub**, which
+   copies in the notes you already sync from another computer. OmaZettel
+   reopens the folder, at the note you had open, next time.
 3. Press **Ctrl+N** for a new note, pick a template, and give it a title.
 4. Type `[[` to link to another note. Ctrl+click a link to follow it.
 5. Press **Ctrl+Shift+P** for every command, and **Ctrl+,** for settings.
@@ -522,12 +519,24 @@ share them with a few people taking turns, OmaZettel has git built in (… →
 **Sync & history…**, or click the status line at the foot of the sidebar).
 
 **Notes already synced from another computer?** Don't set them up again on the
-new one: clone the repository and choose that folder in OmaZettel. It then has
-the remote and the whole history already, and syncs straight away.
+new one. Choose a new, empty folder in OmaZettel and pick **My notes are on
+GitHub** when it asks how to start: paste the repository's address (GitHub,
+GitLab, Forgejo, Gitea… or a path), and OmaZettel copies the notes in with
+their whole history and syncs from then on. Cloning the repository yourself and
+choosing that folder works too:
 
 ```sh
-git clone https://github.com/you/notes.git ~/Notes        # or your GitLab, Forgejo, Gitea… address
+git clone https://github.com/you/notes.git ~/Notes
 ```
+
+If a new computer already started a folder of its own and you then connect it
+to the remote, sync can't join two separate histories. When that folder holds
+only OmaZettel's starter files, sync takes the remote's notes instead and keeps
+the starter files on a branch named `omazettel-starter-<date>`. When it holds
+notes of its own, sync changes nothing and says so.
+
+Keep synced notes out of OneDrive: OneDrive and git both sync the same files and
+get in each other's way. Sync & history warns when the notes folder is in one.
 
 To start syncing for the first time:
 

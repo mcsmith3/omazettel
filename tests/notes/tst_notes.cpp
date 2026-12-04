@@ -1747,6 +1747,159 @@ private slots:
         QCOMPARE(sync.conflictCopies().size(), 0);
     }
 
+    // A bare repository at remote holding Plan.md, pushed from a first device.
+    static void seedRemote(const QString &remote, const QString &device) {
+        QProcess::execute(QStringLiteral("git"), {QStringLiteral("init"), QStringLiteral("-q"), QStringLiteral("--bare"),
+                                                  QStringLiteral("-b"), QStringLiteral("main"), remote});
+        writeFile(device + QStringLiteral("/Plan.md"), "# Plan\n\nfrom the first computer\n");
+        Sync first;
+        first.setRoot(device);
+        QVERIFY(first.enable());
+        QVERIFY(first.setRemote(remote));
+        QSignalSpy synced(&first, &Sync::synced);
+        QVERIFY(first.syncNow());
+        QVERIFY(synced.wait(60000));
+        QVERIFY2(synced.last().at(0).toBool(), qPrintable(first.message()));
+    }
+
+    static QString gitOutput(const QString &dir, const QStringList &args) {
+        QProcess git;
+        git.setWorkingDirectory(dir);
+        git.start(QStringLiteral("git"), args);
+        git.waitForFinished(30000);
+        return QString::fromUtf8(git.readAllStandardOutput()).trimmed();
+    }
+
+    void clonesNotesIntoANewFolder() {
+        if (QStandardPaths::findExecutable(QStringLiteral("git")).isEmpty())
+            QSKIP("git is not installed.");
+        QTemporaryDir remoteDir, firstDir, newDir;
+        const QString remote = QFileInfo(remoteDir.path()).canonicalFilePath();
+        const QString target = QFileInfo(newDir.path()).canonicalFilePath();
+        seedRemote(remote, QFileInfo(firstDir.path()).canonicalFilePath());
+
+        Sync sync;
+        sync.setRoot(target);
+        QVERIFY(!sync.cloneInto(QString()));
+        QSignalSpy synced(&sync, &Sync::synced);
+
+        // A wrong address leaves the folder as it was.
+        QVERIFY(sync.cloneInto(target + QStringLiteral("/no-such-repository")));
+        QVERIFY(synced.wait(60000));
+        QVERIFY(!synced.last().at(0).toBool());
+        QVERIFY(!QFileInfo::exists(target + QStringLiteral("/.git")));
+
+        QVERIFY(sync.cloneInto(remote));
+        QVERIFY(synced.wait(60000));
+        QVERIFY2(synced.last().at(0).toBool(), qPrintable(sync.message()));
+        QCOMPARE(readFile(target + QStringLiteral("/Plan.md")), QStringLiteral("# Plan\n\nfrom the first computer\n"));
+        QVERIFY(synced.last().at(1).toStringList().contains(target + QStringLiteral("/Plan.md")));
+        QVERIFY(sync.isRepo());
+        QCOMPARE(sync.remoteUrl(), remote);
+        QCOMPARE(sync.branch(), QStringLiteral("main"));
+        QCOMPARE(sync.state(), QStringLiteral("clean"));
+        // No starter files of its own, and nothing to send back.
+        QVERIFY(!QFileInfo::exists(target + QStringLiteral("/01-system")));
+        QVERIFY(sync.syncNow());
+        QVERIFY(synced.wait(60000));
+        QCOMPARE(sync.message(), QStringLiteral("Up to date."));
+        // Once there is a history, it won't copy over it.
+        QVERIFY(!sync.cloneInto(remote));
+    }
+
+    void takesTheRemotesNotesOverStarterNotes() {
+        if (QStandardPaths::findExecutable(QStringLiteral("git")).isEmpty())
+            QSKIP("git is not installed.");
+        QTemporaryDir remoteDir, firstDir, laptopDir;
+        const QString remote = QFileInfo(remoteDir.path()).canonicalFilePath();
+        const QString laptop = QFileInfo(laptopDir.path()).canonicalFilePath();
+        seedRemote(remote, QFileInfo(firstDir.path()).canonicalFilePath());
+
+        // The laptop started a folder of its own: starter files only.
+        NoteTemplates templates;
+        templates.setRoot(laptop);
+        templates.ensureDefaults();
+        QVERIFY(QFileInfo::exists(laptop + QStringLiteral("/.omazettel/note-templates/Note.md")));
+        Sync sync;
+        sync.setRoot(laptop);
+        QVERIFY(sync.enable());
+        QVERIFY(Sync::onlyStarterNotes(laptop));
+        QVERIFY(sync.setRemote(remote));
+        QSignalSpy synced(&sync, &Sync::synced);
+        QVERIFY(sync.syncNow());
+        QVERIFY(synced.wait(60000));
+        QVERIFY2(synced.last().at(0).toBool(), qPrintable(sync.message()));
+        QVERIFY(sync.message().contains(QStringLiteral("omazettel-starter-")));
+        QCOMPARE(readFile(laptop + QStringLiteral("/Plan.md")), QStringLiteral("# Plan\n\nfrom the first computer\n"));
+        QVERIFY(synced.last().at(1).toStringList().contains(laptop + QStringLiteral("/Plan.md")));
+        // The starter files are kept on their branch, and the two now agree.
+        QVERIFY(gitOutput(laptop, {QStringLiteral("branch"), QStringLiteral("--list"), QStringLiteral("omazettel-starter-*")})
+                    .contains(QStringLiteral("omazettel-starter-")));
+        QCOMPARE(gitOutput(laptop, {QStringLiteral("rev-parse"), QStringLiteral("HEAD")}),
+                 gitOutput(remote, {QStringLiteral("rev-parse"), QStringLiteral("main")}));
+        QVERIFY(sync.syncNow());
+        QVERIFY(synced.wait(60000));
+        QCOMPARE(sync.message(), QStringLiteral("Up to date."));
+    }
+
+    void keepsRealNotesWhenHistoriesDiffer() {
+        if (QStandardPaths::findExecutable(QStringLiteral("git")).isEmpty())
+            QSKIP("git is not installed.");
+        QTemporaryDir remoteDir, firstDir, laptopDir;
+        const QString remote = QFileInfo(remoteDir.path()).canonicalFilePath();
+        const QString laptop = QFileInfo(laptopDir.path()).canonicalFilePath();
+        seedRemote(remote, QFileInfo(firstDir.path()).canonicalFilePath());
+
+        NoteTemplates templates;
+        templates.setRoot(laptop);
+        templates.ensureDefaults();
+        writeFile(laptop + QStringLiteral("/Mine.md"), "# Mine\n\nwritten on the laptop\n");
+        Sync sync;
+        sync.setRoot(laptop);
+        QVERIFY(sync.enable());
+        QVERIFY(!Sync::onlyStarterNotes(laptop));
+        const QString before = gitOutput(laptop, {QStringLiteral("rev-parse"), QStringLiteral("HEAD")});
+        QVERIFY(sync.setRemote(remote));
+        QSignalSpy synced(&sync, &Sync::synced);
+        QVERIFY(sync.syncNow());
+        QVERIFY(synced.wait(60000));
+        QVERIFY(!synced.last().at(0).toBool());
+        QCOMPARE(sync.errorKind(), QStringLiteral("unrelated"));
+        QVERIFY(sync.message().contains(QStringLiteral("My notes are on GitHub")));
+        // Nothing changed.
+        QCOMPARE(gitOutput(laptop, {QStringLiteral("rev-parse"), QStringLiteral("HEAD")}), before);
+        QVERIFY(QFileInfo::exists(laptop + QStringLiteral("/Mine.md")));
+        QVERIFY(!QFileInfo::exists(laptop + QStringLiteral("/Plan.md")));
+
+        // An edited starter file counts as real notes too.
+        QTemporaryDir editedDir;
+        const QString edited = QFileInfo(editedDir.path()).canonicalFilePath();
+        NoteTemplates more;
+        more.setRoot(edited);
+        more.ensureDefaults();
+        writeFile(edited + QStringLiteral("/01-system/HOW-I-WORK.md"), "# How I work\n\nMornings for writing.\n");
+        Sync editedSync;
+        editedSync.setRoot(edited);
+        QVERIFY(editedSync.enable());
+        QVERIFY(!Sync::onlyStarterNotes(edited));
+    }
+
+    void findsOneDriveFolders() {
+        QTemporaryDir oneDrive, elsewhere;
+        const QByteArray saved = qgetenv("OneDrive");
+        qputenv("OneDrive", QDir::toNativeSeparators(oneDrive.path()).toUtf8());
+        QCOMPARE(Vault::cloudFolderOf(oneDrive.path() + QStringLiteral("/Documents/Notes")), QStringLiteral("OneDrive"));
+        QCOMPARE(Vault::cloudFolderOf(oneDrive.path()), QStringLiteral("OneDrive"));
+        QCOMPARE(Vault::cloudFolderOf(elsewhere.path()), QString());
+        QCOMPARE(Vault::cloudFolderOf(oneDrive.path() + QStringLiteral("-other/Notes")), QString());
+        QCOMPARE(Vault::cloudFolderOf(QStringLiteral("/Users/me/Library/CloudStorage/OneDrive-Personal/Notes")),
+                 QStringLiteral("OneDrive"));
+        if (saved.isEmpty())
+            qunsetenv("OneDrive");
+        else
+            qputenv("OneDrive", saved);
+    }
+
     void syncsTwoDevicesThroughARemote() {
         if (QStandardPaths::findExecutable(QStringLiteral("git")).isEmpty())
             QSKIP("git is not installed.");
@@ -2854,6 +3007,42 @@ private slots:
         QVERIFY(!vault.isNewFolder());
         QTest::qWait(50);
         QVERIFY(!dialog->property("opened").toBool());
+    }
+
+    void copiesNotesFromTheFirstStartDialog() {
+        if (QStandardPaths::findExecutable(QStringLiteral("git")).isEmpty())
+            QSKIP("git is not installed.");
+        QTemporaryDir remoteDir, firstDir, dir;
+        const QString remote = QFileInfo(remoteDir.path()).canonicalFilePath();
+        seedRemote(remote, QFileInfo(firstDir.path()).canonicalFilePath());
+
+        QSettings().remove(QStringLiteral("notes/layout"));
+        Backend backend;
+        Vault vault;
+        QVERIFY(vault.openFolder(dir.path()));
+        QQmlEngine engine;
+        QScopedPointer<QObject> window(loadMain(engine, backend, vault));
+        auto *dialog = window->findChild<QObject *>(QStringLiteral("layoutChoiceDialog"));
+        QVERIFY(dialog);
+        QTRY_VERIFY(dialog->property("opened").toBool());
+        QMetaObject::invokeMethod(dialog, "showCopying");
+        auto *address = window->findChild<QObject *>(QStringLiteral("cloneAddressField"));
+        QVERIFY(address);
+
+        // A wrong address says why and stays open.
+        address->setProperty("text", dir.path() + QStringLiteral("/nowhere"));
+        QMetaObject::invokeMethod(dialog, "copyNotes");
+        QTRY_VERIFY_WITH_TIMEOUT(!dialog->property("waiting").toBool() && !dialog->property("feedback").toString().isEmpty(), 30000);
+        QVERIFY(dialog->property("opened").toBool());
+
+        address->setProperty("text", remote);
+        QMetaObject::invokeMethod(dialog, "copyNotes");
+        QTRY_VERIFY_WITH_TIMEOUT(!dialog->property("opened").toBool(), 30000);
+        QCOMPARE(readFile(dir.filePath(QStringLiteral("Plan.md"))), QStringLiteral("# Plan\n\nfrom the first computer\n"));
+        QCOMPARE(m_windowSync->remoteUrl(), remote);
+        // The copied notes have no numbered folders, so the folder stays traditional.
+        QCOMPARE(vault.folderLayout(), QStringLiteral("traditional"));
+        QVERIFY(!Layout::present(dir.path()));
     }
 
     void keepsMapsOfContent() {

@@ -1213,6 +1213,7 @@ ApplicationWindow {
         activeButtonColor: backend.themeAccent
         containerWidth: win.width
         containerHeight: win.height
+        mutedColor: win.mutedColor
         onChosen: function(layout) {
             vault.folderLayout = layout;
             noteTemplates.ensureDefaults();
@@ -1503,7 +1504,8 @@ ApplicationWindow {
             // A failure someone asked about, or one that needs them, opens
             // Sync & history with the reason.
             if (sync.state === "conflict" || (!ok && (win.manualSync || sync.errorKind === "private-email"
-                                                      || sync.errorKind === "auth" || sync.errorKind === "ssh-key")))
+                                                      || sync.errorKind === "auth" || sync.errorKind === "ssh-key"
+                                                      || sync.errorKind === "unrelated")))
                 syncDialog.open();
             win.manualSync = false;
         }

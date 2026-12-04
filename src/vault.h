@@ -58,6 +58,11 @@ public:
     // The open folder is empty and OmaZettel has not set it up yet, so it
     // can still start either way.
     Q_INVOKABLE bool isNewFolder() const;
+    // The open folder has the numbered (AI-first) layout.
+    Q_INVOKABLE bool hasNumberedLayout() const;
+    // "OneDrive" when path is inside a OneDrive folder, which fights git sync
+    // over the same files; "" otherwise.
+    Q_INVOKABLE QString cloudFolderName(const QString &path) const { return cloudFolderOf(path); }
     bool mapsOfContent() const;
     void setMapsOfContent(bool on);
     // Brings the maps of content up to date now (normally done a moment
@@ -105,6 +110,7 @@ public:
 
     // Helpers, public for the tests.
     static QString cleanName(const QString &name);
+    static QString cloudFolderOf(const QString &path);
     // A note's file name: cleanName with spaces swapped for the separator.
     static QString noteFileName(const QString &name);
     // A note name for matching links: lower case, with "-", "_" and spaces alike.
