@@ -54,7 +54,7 @@ private:
 };
 }
 
-#define OMAZETTEL_VERSION "0.14.0"
+#define OMAZETTEL_VERSION "0.15.0"
 
 int main(int argc, char *argv[]) {
     StartupTiming::mark("started");
