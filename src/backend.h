@@ -131,6 +131,8 @@ public:
     Q_INVOKABLE QString customizeThemeTemplate();
     // The [[wiki link]] target at a document position, or "".
     Q_INVOKABLE QString wikiLinkAt(int position) const;
+    // The note as the reading view shows it (see Zettel::previewMarkdown).
+    Q_INVOKABLE QString previewMarkdown(const QString &text) const;
     // The [[ query being typed before position on its line, or null when
     // the caret is not inside an unfinished [[.
     Q_INVOKABLE QVariantMap wikiQueryAt(int position) const;

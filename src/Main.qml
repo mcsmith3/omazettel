@@ -103,6 +103,57 @@ ApplicationWindow {
     property string pdfPath: ""
     // The dashboard shown in place of the editor.
     property bool dashboardOpen: false
+    // The note shown rendered and read-only, in place of the editor.
+    property bool previewOpen: false
+
+    // Ctrl+E: reading view and back, keeping roughly the same place.
+    function togglePreview() {
+        var from = previewOpen ? previewFlick : editorFlick;
+        var to = previewOpen ? editorFlick : previewFlick;
+        var range = from.contentHeight - from.height;
+        var share = range > 0 ? from.contentY / range : 0;
+        previewOpen = !previewOpen;
+        Qt.callLater(function() {
+            to.contentY = Math.max(0, Math.round(share * (to.contentHeight - to.height)));
+        });
+        if (previewOpen)
+            previewFlick.forceActiveFocus();
+        else
+            editor.forceActiveFocus();
+    }
+
+    // A link clicked in the reading view.
+    function openPreviewLink(link) {
+        var colon = link.indexOf(":");
+        var scheme = colon > 0 ? link.substring(0, colon) : "";
+        var rest = link.substring(colon + 1);
+        if (scheme === "omazettel-note") {
+            var hash = rest.indexOf("#");
+            followWikiLink(decodeURIComponent(hash < 0 ? rest : rest.substring(0, hash)),
+                           hash < 0 ? "" : decodeURIComponent(rest.substring(hash + 1)));
+        } else if (scheme === "omazettel-tag") {
+            vault.sidebarVisible = true;
+            sidebar.showTag(decodeURIComponent(rest));
+        } else if (scheme === "omazettel-task") {
+            // The box's mark in the note: tick or untick it there, so the
+            // editor dates it as if typed, and Ctrl+Z takes it back.
+            var mark = parseInt(rest, 10);
+            var text = editor.text;
+            if (text.charAt(mark - 1) !== "[" || text.charAt(mark + 1) !== "]")
+                return;
+            EditorMutations.replaceRange(editor, mark, mark + 1, text.charAt(mark) === " " ? "x" : " ");
+        } else if (/^[a-z][a-z0-9+.-]*:/i.test(link) && !/^file:/i.test(link)) {
+            Qt.openUrlExternally(link);
+        } else {
+            var local = decodeURIComponent(link.replace(/^file:\/\//i, "").split("#")[0]);
+            if (local.charAt(0) !== "/")
+                local = vault.folderFor(currentPath()) + "/" + local;
+            if (/\.(md|markdown|txt|pdf)$/i.test(local))
+                openNote(vault.urlForPath(local));
+            else
+                Qt.openUrlExternally(vault.urlForPath(local));
+        }
+    }
 
     function openNote(url) {
         var path = vault.pathForUrl(url);
@@ -188,6 +239,8 @@ ApplicationWindow {
     function showPosition(position, length) {
         if (position < 0)
             return;
+        // A place in the note is shown in the editor.
+        previewOpen = false;
         var start = Math.min(position, editor.length);
         if (length > 0)
             editor.select(start, Math.min(start + length, editor.length));
@@ -613,6 +666,7 @@ ApplicationWindow {
             { id: "print", name: "Print", title: backend.keys("Ctrl+P"), when: true },
             { id: "copyHtml", name: "Copy as HTML", title: backend.keys("Ctrl+Shift+C"), when: true },
             { id: "fullscreen", name: "Full screen", title: "F11", when: true },
+            { id: "preview", name: previewOpen ? "Edit the note" : "Preview the note", title: backend.keys("Ctrl+E"), when: true },
             { id: "shortcuts", name: "Keyboard shortcuts", title: "F1", when: true }
         ];
         return all.filter(function(command) { return command.when; }).map(function(command) {
@@ -657,6 +711,7 @@ ApplicationWindow {
         case "print": backend.printDocument(); break;
         case "copyHtml": backend.copyAsHtml(); break;
         case "fullscreen": toggleFullScreen(); break;
+        case "preview": togglePreview(); break;
         case "shortcuts": shortcutsDialog.open(); break;
         }
     }
@@ -813,6 +868,7 @@ ApplicationWindow {
     // closed, and a search still waiting for a pause is dropped on closing,
     // so opening the bar searches again for what the field holds.
     function openSearch(withReplace) {
+        previewOpen = false;
         searchOpen = true;
         if (withReplace)
             replaceOpen = true;
@@ -970,6 +1026,11 @@ ApplicationWindow {
     Shortcut {
         sequence: "Ctrl+Shift+H"
         onActivated: win.toggleDashboard()
+    }
+
+    Shortcut {
+        sequence: "Ctrl+E"
+        onActivated: win.togglePreview()
     }
 
     Shortcut {
@@ -1571,6 +1632,7 @@ ApplicationWindow {
         Flickable {
             id: editorFlick
             objectName: "editorScroll"
+            visible: !win.previewOpen
             anchors.fill: parent
             anchors.leftMargin: 24
             anchors.rightMargin: 24
@@ -2273,6 +2335,50 @@ ApplicationWindow {
             }
         }
 
+        // The reading view: the note rendered, with [[links]], #tags and
+        // task boxes that work on a click.
+        Flickable {
+            id: previewFlick
+            objectName: "previewScroll"
+            visible: win.previewOpen
+            anchors.fill: editorFlick
+            clip: true
+            contentWidth: width
+            contentHeight: Math.max(height, preview.y + preview.implicitHeight + 220)
+            boundsBehavior: Flickable.StopAtBounds
+            activeFocusOnTab: false
+            ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
+            Keys.onEscapePressed: win.togglePreview()
+
+            Connections {
+                target: backend
+                function onFileUrlChanged() { previewFlick.contentY = 0; }
+            }
+
+            Text {
+                id: preview
+                objectName: "notePreview"
+                x: Math.max(win.headingHang, Math.round((previewFlick.width - width) / 2))
+                y: editor.y
+                width: win.editorWidth
+                text: win.previewOpen ? backend.previewMarkdown(editor.text) : ""
+                textFormat: Text.MarkdownText
+                wrapMode: Text.Wrap
+                // Pictures and links are found beside the note.
+                baseUrl: backend.fileUrl
+                color: win.textColor
+                linkColor: backend.themeAccent
+                font.family: backend.editorFont
+                font.pixelSize: win.editorFontPixelSize
+                lineHeight: 1.25
+                onLinkActivated: function(link) { win.openPreviewLink(link); }
+
+                HoverHandler {
+                    cursorShape: preview.hoveredLink.length > 0 ? Qt.PointingHandCursor : Qt.ArrowCursor
+                }
+            }
+        }
+
         Row {
             id: footerStatus
             anchors.left: parent.left
@@ -2305,6 +2411,14 @@ ApplicationWindow {
                 iconColor: win.mutedColor
                 tooltip: "Font"
                 onClicked: fontPicker.opened ? fontPicker.close() : fontPicker.open()
+            }
+
+            FooterIconButton {
+                objectName: "previewButton"
+                iconName: win.previewOpen ? "edit" : "preview"
+                iconColor: win.mutedColor
+                tooltip: backend.keys(win.previewOpen ? "Edit (Ctrl+E)" : "Preview (Ctrl+E)")
+                onClicked: win.togglePreview()
             }
 
             Label {

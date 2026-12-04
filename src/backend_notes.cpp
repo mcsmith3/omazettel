@@ -91,6 +91,10 @@ void Backend::startNewDocument() {
     setStatus(QString());
 }
 
+QString Backend::previewMarkdown(const QString &text) const {
+    return Zettel::previewMarkdown(text);
+}
+
 QString Backend::wikiLinkAt(int position) const {
     if (!m_document)
         return QString();

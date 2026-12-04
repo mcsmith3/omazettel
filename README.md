@@ -265,6 +265,10 @@ xdg-mime default omazettel.desktop text/markdown text/x-markdown
 - Markdown markers (`**`, `_`, `` ` ``, link addresses) fade away when the caret
   is elsewhere and come back when you edit them. Headings, lists, quotes and
   code blocks are styled as you type.
+- **Preview** (Ctrl+E, or the eye at the bottom) shows the note rendered and
+  read-only: tables, pictures and quotes, with no Markdown markers.
+  `[[Links]]` and `#tags` open with a click, and ticking a task box ticks it in
+  the note. Ctrl+E or Esc goes back to editing at about the same place.
 - Once a note has a file, edits are saved a moment after you stop typing, so
   Ctrl+S is rarely needed. Untitled drafts are never saved behind your back, but
   are recovered after a crash.
@@ -789,6 +793,7 @@ Press **F1** in the app for the full list.
 | Ctrl+Alt+S | Sync now |
 | Ctrl+\ | Show or hide the sidebar |
 | Ctrl+Shift+B | Show or hide outline, tags and backlinks |
+| Ctrl+E | Preview the note, or go back to editing |
 | Ctrl+Shift+\ | Hide both side panels, or bring them back |
 | Ctrl+Shift+O | Open any file |
 | Ctrl+Shift+N | New window |

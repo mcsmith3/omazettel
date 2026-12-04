@@ -831,6 +831,63 @@ private slots:
         QCOMPARE(window->property("panelWidth").toInt(), 0);
     }
 
+    void previewsNotesWithWorkingLinks() {
+        const QString note = QStringLiteral(
+            "---\ntitle: Plan\n---\n# Plan #work\n\n- [ ] Call [[Ana|Ana B]]\n- [x] Read [[Spec#Scope]]\n"
+            "![[assets/chart.png]]\n\n```\n- [ ] not a task [[Not a link]] #nottag\n```\n`#code`\n");
+        const QString shown = Zettel::previewMarkdown(note);
+        QVERIFY(!shown.contains(QStringLiteral("title: Plan")));
+        QVERIFY(shown.startsWith(QStringLiteral("# Plan [#work](omazettel-tag:work)\n")));
+        const int open = int(note.indexOf(QStringLiteral("[ ] Call"))) + 1;
+        const int done = int(note.indexOf(QStringLiteral("[x] Read"))) + 1;
+        QVERIFY(shown.contains(QStringLiteral("- [☐](omazettel-task:%1) Call [Ana B](omazettel-note:Ana)").arg(open)));
+        QVERIFY(shown.contains(QStringLiteral("- [☑](omazettel-task:%1) Read [Spec › Scope](omazettel-note:Spec#Scope)").arg(done)));
+        QVERIFY(shown.contains(QStringLiteral("![](assets/chart.png)")));
+        // Code is left as written.
+        QVERIFY(shown.contains(QStringLiteral("- [ ] not a task [[Not a link]] #nottag")));
+        QVERIFY(shown.contains(QStringLiteral("`#code`")));
+
+        QTemporaryDir dir;
+        writeFile(dir.filePath(QStringLiteral("Plan.md")), note.toUtf8());
+        writeFile(dir.filePath(QStringLiteral("Ana.md")), "# Ana\n");
+        Backend backend;
+        Vault vault;
+        QVERIFY(vault.openFolder(dir.path()));
+        QQmlEngine engine;
+        QScopedPointer<QObject> window(loadMain(engine, backend, vault));
+        QMetaObject::invokeMethod(window.get(), "openNote",
+                                  Q_ARG(QVariant, QUrl::fromLocalFile(dir.filePath(QStringLiteral("Plan.md")))));
+        auto *editor = window->findChild<QQuickItem *>(QStringLiteral("sourceEditor"));
+        auto *preview = window->findChild<QQuickItem *>(QStringLiteral("notePreview"));
+        QVERIFY(editor && preview);
+        QTRY_VERIFY(editor->property("text").toString().startsWith(QStringLiteral("---")));
+
+        QMetaObject::invokeMethod(window.get(), "togglePreview");
+        QVERIFY(preview->isVisible());
+        QVERIFY(!window->findChild<QQuickItem *>(QStringLiteral("editorScroll"))->isVisible());
+        QVERIFY(preview->property("text").toString().contains(QStringLiteral("omazettel-task:")));
+
+        // Ticking a box in the preview ticks it in the note, dated.
+        QMetaObject::invokeMethod(window.get(), "openPreviewLink",
+                                  Q_ARG(QVariant, QStringLiteral("omazettel-task:%1").arg(open)));
+        const QString stamp = TaskDates::stampFor(QDate::currentDate());
+        QTRY_VERIFY(editor->property("text").toString().contains(
+            QStringLiteral("- [x] Call [[Ana|Ana B]]") + stamp));
+        QTRY_VERIFY(preview->property("text").toString().contains(QStringLiteral("[☑](omazettel-task:%1)").arg(open)));
+        // A box that moved is left alone.
+        QMetaObject::invokeMethod(window.get(), "openPreviewLink", Q_ARG(QVariant, QStringLiteral("omazettel-task:2")));
+        QVERIFY(editor->property("text").toString().contains(QStringLiteral("- [x] Call")));
+
+        // A [[link]] opens its note, still in the preview.
+        QMetaObject::invokeMethod(window.get(), "openPreviewLink", Q_ARG(QVariant, QStringLiteral("omazettel-note:Ana")));
+        QTRY_COMPARE(backend.fileUrl(), QUrl::fromLocalFile(dir.filePath(QStringLiteral("Ana.md"))));
+        QVERIFY(window->property("previewOpen").toBool());
+
+        QMetaObject::invokeMethod(window.get(), "togglePreview");
+        QVERIFY(!preview->isVisible());
+        QVERIFY(editor->isVisible());
+    }
+
     void collapsesAndRestoresSidePanels() {
         QTemporaryDir dir;
         writeFile(dir.filePath(QStringLiteral("A.md")), "# A\n");

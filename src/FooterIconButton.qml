@@ -54,6 +54,23 @@ Item {
                 context.lineTo(4.5, 9.5);
                 context.lineTo(11.5, 9.5);
                 context.lineTo(11.5, 13.5);
+            } else if (control.iconName === "preview") {
+                // An eye.
+                context.moveTo(1.5, 8);
+                context.quadraticCurveTo(8, 1.5, 14.5, 8);
+                context.quadraticCurveTo(8, 14.5, 1.5, 8);
+                context.moveTo(10.2, 8);
+                context.arc(8, 8, 2.2, 0, Math.PI * 2);
+            } else if (control.iconName === "edit") {
+                // A pencil.
+                context.moveTo(2.5, 13.5);
+                context.lineTo(3.2, 10.3);
+                context.lineTo(10.5, 3);
+                context.lineTo(13, 5.5);
+                context.lineTo(5.7, 12.8);
+                context.closePath();
+                context.moveTo(9, 4.5);
+                context.lineTo(11.5, 7);
             } else if (control.iconName === "font") {
                 context.moveTo(3, 13.5);
                 context.lineTo(8, 2.5);
